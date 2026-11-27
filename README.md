@@ -1,5 +1,7 @@
 > **88emuPlayer VST 3.8.1 fork**
 >
+> [![Build 88emuPlayer Win64 VST3](https://github.com/cciacona/gearmulator/actions/workflows/build-88emu-vst3.yml/badge.svg?branch=vst3-88emuplayer)](https://github.com/cciacona/gearmulator/actions/workflows/build-88emu-vst3.yml)
+>
 > This fork of [dsp56300/gearmulator](https://github.com/dsp56300/gearmulator) adds a Win64 VST 3.8.1 build target (`88emuplayer_VST3`), per-channel MIDI Program Change and 16-channel separate stereo output routing, and global Reverb and Chorus level-0 toggles for `88emuPlayer`.
 >
 > Download precompiled Win64 VST3 builds from [Releases](https://github.com/cciacona/gearmulator/releases) or read [CHANGELOG.md](CHANGELOG.md) for the full list of changes. Fork commits are on `vst3-88emuplayer`, while `main` tracks upstream.
