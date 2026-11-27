@@ -8,6 +8,7 @@
 #include "88lib/rom/romloader.h"
 #include "juceRmlUi/rmlMenu.h"
 #include "juceRmlUi/rmlHelper.h"
+#include "juceRmlUi/rmlElemValue.h"
 #include "juceUiLib/messageBox.h"
 #include "juceUiLib/legalDisclaimer.h"
 #include "RmlUi/Core/Context.h"
@@ -71,6 +72,9 @@ namespace emu88Player
 		m_mv30Footswitch = false;
 		sendButtons();
 		m_settingsRoot = nullptr;
+		m_aboutWindow.reset();
+		m_keyboardWindow.reset();
+		m_romWindow.reset();
 		m_settingsWindow.reset();
 		m_partEditorWindow.reset();
 		destroyRmlUi();
@@ -231,6 +235,7 @@ namespace emu88Player
 			? m_processor.setPower(true, panelButtonsForDevice(_model, held))
 			: (_restart ? m_processor.restartDevice() : m_processor.setDeviceModel(_model));
 		m_sentButtons = _powerOn ? held : 0;
+		m_deviceGeneration = m_processor.deviceGeneration();
 		m_displayRevision = 0;
 		{
 			juceRmlUi::RmlInterfaces::ScopedAccess access(m_interfaces);
@@ -436,15 +441,18 @@ namespace emu88Player
 					editor->showAudioSettings();
 			});
 		});
-		m_contextMenu->addEntry("MIDI Settings...", [this]
+		if(m_processor.isStandalone())
 		{
-			const juce::WeakReference<Editor> safeThis(this);
-			juce::MessageManager::callAsync([safeThis]
+			m_contextMenu->addEntry("MIDI Settings...", [this]
 			{
-				if(auto* editor = safeThis.get())
-					editor->showMidiSettings();
+				const juce::WeakReference<Editor> safeThis(this);
+				juce::MessageManager::callAsync([safeThis]
+				{
+					if(auto* editor = safeThis.get())
+						editor->showMidiSettings();
+				});
 			});
-		});
+		}
 		m_contextMenu->addSeparator();
 		// The build, as a heading rather than a command - not clickable.
 		m_contextMenu->addEntry(m_processor.getName().toStdString() + ' ' + g_pluginVersionString,
@@ -546,16 +554,41 @@ namespace emu88Player
 			if(auto* hardware = m_processor.hardware())
 				hardware->turnPanelEncoder(m_mv30Repeat);
 		auto* hardware = m_processor.hardware();
+		const auto generation = m_processor.deviceGeneration();
+		const bool generationChanged = generation != m_deviceGeneration;
+		const auto currentGain = m_processor.outputGain();
+		const bool gainChanged = std::abs(currentGain - m_lastSyncedGain) > 1e-4f;
 		const auto playlistRevision = m_processor.midiPlayer().playlistRevision();
 		const auto playerStatus = m_processor.midiPlayer().status();
 		const auto snapshot = hardware ? hardware->displaySnapshot()
 		                               : emu88Lib::HardwareDevice::DisplaySnapshot{};
-		const bool displayChanged = snapshot.revision != 0 && snapshot.revision != m_displayRevision;
+		const bool displayChanged = generationChanged || (snapshot.revision != 0 && snapshot.revision != m_displayRevision);
 		const bool playlistChanged = playlistRevision != m_playlistRevision;
 		const bool playerChanged = playerStatus.revision != m_playerStatusRevision;
-		if(!displayChanged && !playlistChanged && !playerChanged)
+		syncOpenSettings();
+		if(!generationChanged && !gainChanged && !displayChanged && !playlistChanged && !playerChanged)
 			return;
 		juceRmlUi::RmlInterfaces::ScopedAccess access(*m_rml);
+		if(generationChanged)
+		{
+			m_deviceGeneration = generation;
+			m_displayRevision = 0;
+			updateDeviceSkin(m_processor.deviceModel());
+			updatePowerVisuals();
+			if(m_lcd)
+				m_lcd->reset(m_processor.deviceModel());
+			if(m_lcd2)
+				m_lcd2->reset(m_processor.deviceModel(), 1);
+			updateLeds(0);
+		}
+		if(gainChanged)
+		{
+			m_lastSyncedGain = currentGain;
+			if(auto* volume = m_rml->getDocument()->GetElementById("outputVolume"))
+				juceRmlUi::ElemValue::setValue(volume, std::clamp(
+					currentGain * static_cast<float>(g_volumeUnity),
+					static_cast<float>(g_volumeMinimum), static_cast<float>(g_volumeMaximum)), false);
+		}
 		if(displayChanged)
 		{
 			m_displayRevision = snapshot.revision;

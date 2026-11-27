@@ -80,6 +80,7 @@ target_link_libraries(juce_plugin_modules PRIVATE
 	juce::juce_cryptography
 	juce::juce_opengl
 )
+target_link_libraries(juce_plugin_modules PUBLIC juce::juce_vst3_headers)
 
 target_compile_definitions(juce_plugin_modules PUBLIC
 	JUCE_WEB_BROWSER=0  # If you remove this, add `NEEDS_WEB_BROWSER TRUE` to the `juce_add_plugin` call
@@ -300,6 +301,9 @@ macro(createJucePlugin targetName productName isSynth plugin4CC binaryDataProjec
 				set(pattern "*.vst3")
 			endif()
 			install(DIRECTORY ${vst3OutputFolder}/${productName}.vst3 DESTINATION ${dest} COMPONENT ${productName}-VST3 FILES_MATCHING PATTERN ${pattern} PATTERN "*.json")
+		endif()
+		if(TARGET ${targetName}_VST3)
+			target_link_libraries(${targetName}_VST3 PRIVATE juce::juce_vst3_headers)
 		endif()
 		add_dependencies(PluginFormat_VST3 ${targetName}_VST3)
 	endif()

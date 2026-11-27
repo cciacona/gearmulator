@@ -236,6 +236,8 @@ namespace emu88Player
 
 	void Editor::attachRecordButton()
 	{
+		if(!m_processor.isStandalone())
+			return;
 		auto* window = dynamic_cast<juce::DocumentWindow*>(getTopLevelComponent());
 		if(!window)
 			return;

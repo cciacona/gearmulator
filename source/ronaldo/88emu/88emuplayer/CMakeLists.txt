@@ -60,6 +60,14 @@ set(HARDWARE_ASSETS
 	${HARDWARE_SKIN_DIR}/cm_volume_knob.png
 	${HARDWARE_SKIN_DIR}/value_knob.png
 )
+set(EMU88_PLUGIN_FORMATS "")
+if(USE_VST3)
+	list(APPEND EMU88_PLUGIN_FORMATS VST3)
+endif()
+if(USE_Standalone)
+	list(APPEND EMU88_PLUGIN_FORMATS Standalone)
+endif()
+
 juce_add_binary_data(88emuplayer_BinaryData SOURCES ${HARDWARE_ASSETS})
 juce_add_plugin(88emuplayer
 	# The 512px application icon supplies both ICNS and Windows ICO sizes.
@@ -74,7 +82,9 @@ juce_add_plugin(88emuplayer
 	COPY_PLUGIN_AFTER_BUILD FALSE
 	PLUGIN_MANUFACTURER_CODE TusP
 	PLUGIN_CODE TscH
-	FORMATS Standalone
+	FORMATS ${EMU88_PLUGIN_FORMATS}
+	VST3_CATEGORIES Instrument Synth
+	VST3_AUTO_MANIFEST ${TUS_CAN_RUN_BUILT_BINARIES}
 	PRODUCT_NAME "88emuPlayer"
 	PRODUCTS_FOLDER "${TUS_BIN_DIR}/plugins/$<CONFIG>"
 	BUNDLE_ID "com.theusualsuspects.SC88Hardware"
@@ -116,54 +126,100 @@ set_property(TARGET 88emuplayer_BinaryData PROPERTY FOLDER "Ronaldo/88emu")
 if(TARGET jucePluginLib)
 	add_dependencies(88emuplayer jucePluginLib)
 endif()
-if(TARGET PluginFormat_Standalone)
-	add_dependencies(PluginFormat_Standalone 88emuplayer_Standalone)
-endif()
-# The standalone player needs its own install rule and CPack component. No macOS setup script: the
-# README explains how to allow the quarantined app and CLI in System Settings.
 set(playerProductName "88emuPlayer")
-if(APPLE)
-	install(TARGETS 88emuplayer_Standalone DESTINATION . COMPONENT ${playerProductName}-Standalone)
-elseif(MSVC)
-	install(TARGETS 88emuplayer_Standalone RUNTIME DESTINATION . COMPONENT ${playerProductName}-Standalone)
-else()
-	install(TARGETS 88emuplayer_Standalone RUNTIME DESTINATION bin/ COMPONENT ${playerProductName}-Standalone)
-endif()
 set_target_properties(88emuplayer PROPERTIES TUS_PRODUCT_NAME "${playerProductName}")
 tus_exportTarget(88emuplayer)
 # The generated changelog may be absent when this product has no entries.
 tus_registerChangelog(88emuplayer)
-install(FILES "${CMAKE_SOURCE_DIR}/LICENSE.md"
-	DESTINATION .
-	COMPONENT ${playerProductName}-Standalone)
-install(FILES "${CMAKE_SOURCE_DIR}/doc/88emu_readme.md"
-	DESTINATION .
-	RENAME README.md
-	COMPONENT ${playerProductName}-Standalone)
-install(FILES "${CMAKE_SOURCE_DIR}/doc/changelog_split/changelog_${playerProductName}.txt"
-	DESTINATION .
-	COMPONENT ${playerProductName}-Standalone
-	OPTIONAL)
-# Keep JUCE's wrapper, but own startup configuration before it opens devices.
-target_sources(88emuplayer_Standalone PRIVATE app/Emu88Standalone.cpp)
-target_compile_definitions(88emuplayer PUBLIC JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
-# The CLI's --video mode renders the player's own UI, so it links the plugin's shared code (the
-# processor, the editor and the skin assets) rather than growing a second copy of the front panel.
-add_executable(88EmuCli app/Emu88Cli.cpp app/Emu88LaunchOptions.cpp app/Emu88VideoRender.cpp)
-target_link_libraries(88EmuCli PRIVATE 88emuplayer 88emuplayer_BinaryData 88lib jucePlayerLib juceRmlUi
-	juceUiLib jucePluginData juce_plugin_modules)
-target_compile_definitions(88EmuCli PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
-set_target_properties(88EmuCli PROPERTIES FOLDER "Ronaldo/88emu" RUNTIME_OUTPUT_DIRECTORY "${TUS_BIN_DIR}/plugins/$<CONFIG>")
-if(WIN32)
-	target_link_libraries(88EmuCli PRIVATE shell32)
+
+if(USE_VST3 AND TARGET 88emuplayer_VST3)
+	target_link_libraries(88emuplayer_VST3 PRIVATE juce::juce_vst3_headers)
+	target_compile_definitions(88emuplayer_VST3 PRIVATE JUCE_VST3_EMULATE_MIDI_PROGRAM_CHANGE_WITH_UNITS=1)
+	set_property(TARGET 88emuplayer_VST3 PROPERTY FOLDER "Ronaldo/88emu")
+	if(TARGET PluginFormat_VST3)
+		add_dependencies(PluginFormat_VST3 88emuplayer_VST3)
+	endif()
+	if(APPLE)
+		install(TARGETS 88emuplayer_VST3 DESTINATION . COMPONENT ${playerProductName}-VST3)
+		installMacSetupScript(. ${playerProductName}-VST3)
+	else()
+		get_target_property(vst3OutputFolder 88emuplayer_VST3 ARCHIVE_OUTPUT_DIRECTORY)
+		if(UNIX)
+			set(vst3Dest lib/vst3)
+			set(vst3Pattern "*.so")
+		else()
+			set(vst3Dest .)
+			set(vst3Pattern "*.vst3")
+		endif()
+		install(DIRECTORY ${vst3OutputFolder}/${playerProductName}.vst3
+			DESTINATION ${vst3Dest}
+			COMPONENT ${playerProductName}-VST3
+			FILES_MATCHING PATTERN ${vst3Pattern} PATTERN "*.json")
+	endif()
+	install(FILES "${CMAKE_SOURCE_DIR}/LICENSE.md"
+		DESTINATION .
+		COMPONENT ${playerProductName}-VST3)
+	install(FILES "${CMAKE_SOURCE_DIR}/doc/88emu_readme.md"
+		DESTINATION .
+		RENAME README.md
+		COMPONENT ${playerProductName}-VST3)
+	install(FILES "${CMAKE_SOURCE_DIR}/doc/changelog_split/changelog_${playerProductName}.txt"
+		DESTINATION .
+		COMPONENT ${playerProductName}-VST3
+		OPTIONAL)
+	if(BUILD_TESTING)
+		addPluginTest(88emuplayer_VST3)
+	endif()
 endif()
-if(TARGET PluginFormat_Standalone)
-	add_dependencies(PluginFormat_Standalone 88EmuCli)
+
+if(USE_Standalone AND TARGET 88emuplayer_Standalone)
+	if(TARGET PluginFormat_Standalone)
+		add_dependencies(PluginFormat_Standalone 88emuplayer_Standalone)
+	endif()
+	# The standalone player needs its own install rule and CPack component. No macOS setup script: the
+	# README explains how to allow the quarantined app and CLI in System Settings.
+	if(APPLE)
+		install(TARGETS 88emuplayer_Standalone DESTINATION . COMPONENT ${playerProductName}-Standalone)
+	elseif(MSVC)
+		install(TARGETS 88emuplayer_Standalone RUNTIME DESTINATION . COMPONENT ${playerProductName}-Standalone)
+	else()
+		install(TARGETS 88emuplayer_Standalone RUNTIME DESTINATION bin/ COMPONENT ${playerProductName}-Standalone)
+	endif()
+	install(FILES "${CMAKE_SOURCE_DIR}/LICENSE.md"
+		DESTINATION .
+		COMPONENT ${playerProductName}-Standalone)
+	install(FILES "${CMAKE_SOURCE_DIR}/doc/88emu_readme.md"
+		DESTINATION .
+		RENAME README.md
+		COMPONENT ${playerProductName}-Standalone)
+	install(FILES "${CMAKE_SOURCE_DIR}/doc/changelog_split/changelog_${playerProductName}.txt"
+		DESTINATION .
+		COMPONENT ${playerProductName}-Standalone
+		OPTIONAL)
+	# Keep JUCE's wrapper, but own startup configuration before it opens devices.
+	target_sources(88emuplayer_Standalone PRIVATE app/Emu88Standalone.cpp)
+	target_compile_definitions(88emuplayer_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
 endif()
-if(APPLE OR WIN32)
-	install(TARGETS 88EmuCli RUNTIME DESTINATION . COMPONENT ${playerProductName}-Standalone)
-else()
-	install(TARGETS 88EmuCli RUNTIME DESTINATION bin COMPONENT ${playerProductName}-Standalone)
+
+if(USE_Standalone)
+	# The CLI's --video mode renders the player's own UI, so it links the plugin's shared code (the
+	# processor, the editor and the skin assets) rather than growing a second copy of the front panel.
+	add_executable(88EmuCli app/Emu88Cli.cpp app/Emu88LaunchOptions.cpp app/Emu88VideoRender.cpp)
+	target_link_libraries(88EmuCli PRIVATE 88emuplayer 88emuplayer_BinaryData 88lib jucePlayerLib juceRmlUi
+		juceUiLib jucePluginData juce_plugin_modules)
+	target_compile_definitions(88EmuCli PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+	set_target_properties(88EmuCli PROPERTIES FOLDER "Ronaldo/88emu" RUNTIME_OUTPUT_DIRECTORY "${TUS_BIN_DIR}/plugins/$<CONFIG>")
+	if(WIN32)
+		target_link_libraries(88EmuCli PRIVATE shell32)
+	endif()
+	if(TARGET PluginFormat_Standalone)
+		add_dependencies(PluginFormat_Standalone 88EmuCli)
+	endif()
+	if(APPLE OR WIN32)
+		install(TARGETS 88EmuCli RUNTIME DESTINATION . COMPONENT ${playerProductName}-Standalone)
+	else()
+		install(TARGETS 88EmuCli RUNTIME DESTINATION bin COMPONENT ${playerProductName}-Standalone)
+	endif()
 endif()
 if(BUILD_TESTING)
 	add_executable(88emuLaunchOptions_test tests/Emu88LaunchOptions_test.cpp app/Emu88LaunchOptions.cpp app/Emu88Playlist.cpp)
@@ -173,7 +229,7 @@ if(BUILD_TESTING)
 endif()
 
 # Numeric argument validation must retain NaN/Inf checks in Release.
-foreach(target IN ITEMS 88emuplayer 88EmuCli 88emuLaunchOptions_test)
+foreach(target IN ITEMS 88emuplayer 88emuplayer_VST3 88EmuCli 88emuLaunchOptions_test)
 	if(TARGET ${target})
 		if(MSVC)
 			target_compile_options(${target} PRIVATE /fp:precise)

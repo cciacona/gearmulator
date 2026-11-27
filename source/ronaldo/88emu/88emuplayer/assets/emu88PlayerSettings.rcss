@@ -313,8 +313,8 @@ body {
 	font-size: 13dp;
 }
 
-/* The controls under the audio device grid would otherwise touch its last row. */
-#audioControlPanelRow, #btOutputLimiter {
+/* The control panel row under the audio device grid would otherwise touch its last row. */
+#audioControlPanelRow {
 	margin-top: 12dp;
 }
 
@@ -449,6 +449,17 @@ body {
 	color: #77838b;
 	font-size: 10dp;
 	line-height: 13dp;
+}
+
+.hardwareRoutingStatus {
+	margin-top: 4dp;
+	color: #aeb8be;
+	font-size: 11dp;
+	line-height: 14dp;
+}
+
+.hardwareRoutingStatus.error {
+	color: #e5b86d;
 }
 
 .hardwareMidiInputEmpty {

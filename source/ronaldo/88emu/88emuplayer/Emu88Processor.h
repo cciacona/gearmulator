@@ -23,7 +23,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <mutex>
@@ -64,10 +66,13 @@ namespace emu88Player
 		int getNumPrograms() override { return 1; }
 		int getCurrentProgram() override { return 0; }
 		void setCurrentProgram(int) override {}
-		const juce::String getProgramName(int) override { return {}; }
+		const juce::String getProgramName(int) override { return "Default"; }
 		void changeProgramName(int, const juce::String&) override {}
-		void getStateInformation(juce::MemoryBlock& _destination) override { _destination.reset(); }
-		void setStateInformation(const void*, int) override {}
+		void getStateInformation(juce::MemoryBlock& _destination) override;
+		void setStateInformation(const void* _data, int _sizeInBytes) override;
+
+		bool isStandalone() const { return wrapperType == wrapperType_Standalone; }
+		uint32_t deviceGeneration() const { return m_deviceGenerationAtomic.load(std::memory_order_acquire); }
 
 		emu88Lib::HardwareDevice* hardware() const { return m_device.get(); }
 		jucePlayer::MidiPlayer& midiPlayer() { return m_midiPlayer; }
@@ -78,10 +83,52 @@ namespace emu88Player
 		static constexpr float kMinimumOutputGain = 0.0f;
 		static constexpr float kUnityOutputGain = 1.0f;
 		static constexpr float kMaximumOutputGain = 2.0f;
+		static constexpr int kNumChannelBuses = 16;
+		struct ChannelRoutingStatus
+		{
+			bool enabled = false;
+			bool syncing = false;
+			bool poweredOn = false;
+			bool validRom = false;
+			uint16_t enabledAuxBusMask = 0;
+			uint16_t activeChannelMask = 0;
+			uint16_t failedChannelMask = 0;
+
+			bool operator==(const ChannelRoutingStatus& _o) const
+			{
+				return enabled == _o.enabled && syncing == _o.syncing &&
+				       poweredOn == _o.poweredOn && validRom == _o.validRom &&
+				       enabledAuxBusMask == _o.enabledAuxBusMask &&
+				       activeChannelMask == _o.activeChannelMask &&
+				       failedChannelMask == _o.failedChannelMask;
+			}
+			bool operator!=(const ChannelRoutingStatus& _o) const { return !(*this == _o); }
+		};
 		void setReverseOutputChannels(bool reverse) { m_reverseOutputChannels.store(reverse); }
-		float outputGain() const { return m_outputGain.load(std::memory_order_relaxed); }
+		bool separateChannelOutputs() const { return m_separateChannelOutputs.load(std::memory_order_acquire); }
+		void setSeparateChannelOutputs(bool _enabled, bool _async = false);
+		ChannelRoutingStatus channelRoutingStatus() const;
+		bool autoDisableGlobalReverb() const
+		{
+			return m_autoDisableReverbParam ? m_autoDisableReverbParam->get()
+			                                : m_autoDisableGlobalReverb.load(std::memory_order_relaxed);
+		}
+		void setAutoDisableGlobalReverb(bool _enabled);
+		bool autoDisableGlobalChorus() const
+		{
+			return m_autoDisableChorusParam ? m_autoDisableChorusParam->get()
+			                                : m_autoDisableGlobalChorus.load(std::memory_order_relaxed);
+		}
+		void setAutoDisableGlobalChorus(bool _enabled);
+		float outputGain() const
+		{
+			return m_outputGainParam ? m_outputGainParam->get() : m_outputGain.load(std::memory_order_relaxed);
+		}
 		void setOutputGain(float _gain);
-		bool outputLimiterEnabled() const { return m_limiterEnabled.load(); }
+		bool outputLimiterEnabled() const
+		{
+			return m_limiterParam ? m_limiterParam->get() : m_limiterEnabled.load(std::memory_order_relaxed);
+		}
 		void setOutputLimiterEnabled(bool enabled);
 		synthLib::Resampler::Mode resamplerMode() const;
 		void setResamplerMode(synthLib::Resampler::Mode _mode);
@@ -203,8 +250,38 @@ namespace emu88Player
 		static std::unique_ptr<juce::PropertiesFile> createConfig(const std::string& _dataFolder);
 
 	private:
+		class ChannelWorkerPool;
+
+		struct ChannelSlot
+		{
+			std::unique_ptr<emu88Lib::HardwareDevice> device;
+			std::unique_ptr<synthLib::Plugin> engine;
+			synthLib::StereoPeakLimiter limiter;
+			emu88Lib::DeviceModel model = emu88Lib::DeviceModel::Sc88Pro;
+			std::array<uint8_t, 128> noteCounts{};
+			uint16_t activeNotes = 0;
+			bool sustainHeld = false;
+			bool sleeping = false;
+			uint32_t silentSamples = 0;
+			std::vector<synthLib::SMidiEvent> discardMidiOut;
+		};
+
+		static BusesProperties makeBusesProperties();
+		bool isOutputBusEnabled(int _busIndex) const;
+		void syncChannelEngines(bool _suspendAudio = true);
+		void scheduleChannelEngineSync();
+		void stopChannelEngineSyncThread();
+		void clearChannelEngines();
+		void syncChannelSlotFromPartState(uint8_t _channel, synthLib::Plugin& _engine) const;
+		void applyAutoEffectOverridesToEngine(synthLib::Plugin& _engine, bool _applyReverb, bool _applyChorus,
+		                                      bool _reverbOff, bool _chorusOff) const;
+		void applyAutoEffectOverridesLocked(bool _applyReverb, bool _applyChorus);
+		void dispatchMidiToEnginesLocked(const synthLib::SMidiEvent& _event);
+		void updateSlotNoteState(ChannelSlot& _slot, const synthLib::SMidiEvent& _event);
+
 		synthLib::DeviceCreateParams createDeviceParams(emu88Lib::DeviceModel _model) const;
 		bool replaceDevice(emu88Lib::DeviceModel _model, bool _persistModel, uint32_t heldButtons = 0);
+		bool setCardPathInternal(CardSlot _slot, const std::string& _path, bool _persistConfig, std::string& _error);
 		uint8_t midiPortCount() const;
 		void sendSystemExclusive(const std::vector<uint8_t>& _bytes);
 		// Every message for the board goes through here, under the callback lock, so that the part state sees it.
@@ -234,12 +311,43 @@ namespace emu88Player
 		std::vector<uint8_t> m_styleCardImage;
 		emu88Lib::DeviceModel m_deviceModel = emu88Lib::DeviceModel::Sc88Pro;
 		std::atomic<bool> m_reverseOutputChannels{false};
+		std::atomic<bool> m_separateChannelOutputs{false};
+		std::atomic<bool> m_autoDisableGlobalReverb{false};
+		std::atomic<bool> m_autoDisableGlobalChorus{false};
 		std::atomic<float> m_outputGain{kUnityOutputGain};
-		std::atomic<bool> m_limiterEnabled{true};
+		std::atomic<bool> m_limiterEnabled{false};
+		juce::AudioParameterFloat* m_outputGainParam = nullptr;
+		juce::AudioParameterBool* m_limiterParam = nullptr;
+		juce::AudioParameterBool* m_autoDisableReverbParam = nullptr;
+		juce::AudioParameterBool* m_autoDisableChorusParam = nullptr;
+		bool m_appliedAutoDisableReverb = false;
+		bool m_appliedAutoDisableChorus = false;
+		uint64_t m_pendingBootEffectSamples = 0;
 		synthLib::StereoPeakLimiter m_outputLimiter;
+		std::array<ChannelSlot, kNumChannelBuses> m_channelSlots;
+		uint16_t m_separatedChannelMask = 0;
+		std::atomic<uint16_t> m_separatedChannelMaskAtomic{0};
+		std::atomic<uint16_t> m_failedChannelMaskAtomic{0};
+		std::atomic<bool> m_poweredOnAtomic{false};
+		std::atomic<bool> m_hasValidRomAtomic{false};
+		std::atomic<bool> m_channelSyncing{false};
+		std::atomic<bool> m_channelSyncStopAtomic{false};
+		std::mutex m_channelSyncMutex;
+		std::mutex m_channelSyncQueueMutex;
+		std::condition_variable m_channelSyncCv;
+		std::thread m_channelSyncThread;
+		bool m_channelSyncRequested = false;
+		bool m_channelSyncStop = false;
+		std::unique_ptr<ChannelWorkerPool> m_workerPool;
+		std::vector<float> m_scratchLeft;
+		std::vector<float> m_scratchRight;
 		std::atomic<int> m_resamplerMode{static_cast<int>(synthLib::Resampler::Mode::MameHq)};
 		emu88Lib::AnalogOutputMode m_analogOutputMode = emu88Lib::AnalogOutputMode::Off;
 		std::atomic<bool> m_portMidiEnabled{true};
+		emu88Lib::BootOptions m_bootOptions;
+		std::string m_pcmCardPath;
+		std::string m_styleCardPath;
+		size_t m_styleCardIndex = 0;
 
 		// One collector per part group, filled by jucePlayer::MidiInputRouting from the MIDI thread and drained
 		// by processBlock(), so live input keeps its timing within the block.
@@ -260,6 +368,7 @@ namespace emu88Player
 		std::string m_toneCatalogError;
 		// Changes under the callback lock whenever the board does, so that a data request run notices.
 		uint32_t m_deviceGeneration = 0;
+		std::atomic<uint32_t> m_deviceGenerationAtomic{0};
 		std::thread m_dataRequestThread;
 		// Set and cleared under the callback lock: processBlock() leaves the board to the run while it is set.
 		std::atomic<bool> m_dataRequestsRunning{false};

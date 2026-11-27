@@ -115,6 +115,7 @@ namespace emu88Player
                 }
                 const auto position = editor->m_settingsWindow->getPosition();
                 editor->m_settingsRoot = nullptr;
+                editor->m_settingsSynced = false;
                 editor->m_settingsWindow->reloadContent();
                 editor->m_settingsWindow->setTopLeftPosition(position);
                 editor->initialiseSettings(_pageId, _buttonId);
@@ -196,6 +197,7 @@ namespace emu88Player
         if (!_show)
         {
             m_settingsRoot = nullptr;
+            m_settingsSynced = false;
             if (!m_settingsWindow)
                 return;
             m_settingsWindow->setVisible(false);
@@ -212,7 +214,9 @@ namespace emu88Player
         if (m_settingsWindow)
         {
             m_settingsRoot = m_settingsWindow->settingsRoot();
+            m_settingsSynced = false;
             m_settingsWindow->setVisible(true);
+            syncOpenSettings();
             m_settingsWindow->toFront(true);
             return;
         }
@@ -318,6 +322,19 @@ namespace emu88Player
 
         wireToggle("btOutputLimiter", m_processor.outputLimiterEnabled(),
                    [this](bool enabled) { m_processor.setOutputLimiterEnabled(enabled); });
+
+        wireToggle("btSeparateChannelOutputs", m_processor.separateChannelOutputs(),
+                   [this](const bool _enabled)
+                   {
+                       m_processor.setSeparateChannelOutputs(_enabled, true);
+                       m_lastSettingsSeparate = m_processor.separateChannelOutputs();
+                       m_lastRoutingStatus = m_processor.channelRoutingStatus();
+                       applyChannelRoutingStatus(m_lastRoutingStatus);
+                   });
+        wireToggle("btAutoDisableGlobalReverb", m_processor.autoDisableGlobalReverb(),
+                   [this](const bool _enabled) { m_processor.setAutoDisableGlobalReverb(_enabled); });
+        wireToggle("btAutoDisableGlobalChorus", m_processor.autoDisableGlobalChorus(),
+                   [this](const bool _enabled) { m_processor.setAutoDisableGlobalChorus(_enabled); });
 
         wireToggle("btWarnRomHashMismatch", m_processor.config().getBoolValue("warnRomHashMismatch", true),
                    [this](const bool _enabled)
@@ -513,12 +530,181 @@ namespace emu88Player
                                               m_processor.setAnalogOutputMode(choices[static_cast<size_t>(index)]);
                                           });
         }
-        populateAudioSettings();
-        populateMidiSettings();
+        if (m_processor.isStandalone())
+        {
+            if (auto* routingSection = m_settingsRoot->GetElementById("pluginRoutingSection"))
+                routingSection->SetProperty(Rml::PropertyId::Display, Rml::Style::Display::None);
+            populateAudioSettings();
+            populateMidiSettings();
+        }
+        else
+        {
+            if (auto* section = m_settingsRoot->GetElementById("audioDeviceSection"))
+                section->SetProperty(Rml::PropertyId::Display, Rml::Style::Display::None);
+            if (auto* midiBtn = m_settingsRoot->GetElementById("btSettingsMidi"))
+                midiBtn->SetProperty(Rml::PropertyId::Display, Rml::Style::Display::None);
+            if (auto* midiPage = m_settingsRoot->GetElementById("pageSettingsMidi"))
+                midiPage->SetProperty(Rml::PropertyId::Display, Rml::Style::Display::None);
+            if (std::string(_pageId) == "pageSettingsMidi")
+            {
+                _pageId = "pageSettingsGeneral";
+                _buttonId = "btSettingsGeneral";
+            }
+        }
+        m_lastSettingsLimiter = m_processor.outputLimiterEnabled();
+        m_lastSettingsSeparate = m_processor.separateChannelOutputs();
+        m_lastSettingsDisableReverb = m_processor.autoDisableGlobalReverb();
+        m_lastSettingsDisableChorus = m_processor.autoDisableGlobalChorus();
+        const auto boot = m_processor.bootOptions();
+        m_lastSettingsFactoryReset = boot.factoryReset;
+        m_lastSettingsFastBoot = boot.fastBoot;
+        m_lastSettingsResampler = m_processor.resamplerMode();
+        m_lastSettingsAnalog = m_processor.analogOutputMode();
+        m_lastRoutingStatus = m_processor.channelRoutingStatus();
+        m_settingsSynced = true;
+        applyChannelRoutingStatus(m_lastRoutingStatus);
         populateSkinSettings();
         selectSettingsPage(_pageId, _buttonId);
         m_settingsWindow->setVisible(true);
         m_settingsWindow->toFront(true);
+    }
+
+    void Editor::applyChannelRoutingStatus(const Processor::ChannelRoutingStatus& _status)
+    {
+        if (!m_settingsRoot)
+            return;
+        auto* statusEl = m_settingsRoot->GetElementById("channelRoutingStatus");
+        if (!statusEl)
+            return;
+
+        if (m_processor.isStandalone() || !_status.enabled)
+        {
+            statusEl->SetProperty(Rml::PropertyId::Display, Rml::Style::Display::None);
+            statusEl->SetClass("error", false);
+            return;
+        }
+
+        const auto countBits = [](uint16_t _mask)
+        {
+            int count = 0;
+            for (int ch = 1; ch < Processor::kNumChannelBuses; ++ch)
+                if ((_mask & static_cast<uint16_t>(1u << ch)) != 0)
+                    ++count;
+            return count;
+        };
+
+        std::string text;
+        bool isError = false;
+        if (_status.syncing)
+        {
+            text = "Initializing separate channel outputs...";
+        }
+        else if (!_status.validRom)
+        {
+            text = "Cannot route separate outputs: ROM missing for current device.";
+            isError = true;
+        }
+        else if (_status.failedChannelMask != 0)
+        {
+            const int failed = countBits(_status.failedChannelMask);
+            text = std::to_string(failed) +
+                (failed == 1 ? " channel output failed to initialize; affected audio stays on Main / Ch 1."
+                             : " channel outputs failed to initialize; affected audio stays on Main / Ch 1.");
+            isError = true;
+        }
+        else if (!_status.poweredOn)
+        {
+            text = "Device is powered off. Separate outputs will start on power on.";
+        }
+        else if (_status.enabledAuxBusMask == 0)
+        {
+            text = "No extra DAW outputs enabled yet. All channels currently sum to Main / Ch 1.";
+        }
+        else
+        {
+            const int active = countBits(_status.activeChannelMask);
+            text = "Active: Main / Ch 1 + " + std::to_string(active) +
+                (active == 1 ? " extra stereo output." : " extra stereo outputs.");
+        }
+
+        statusEl->RemoveProperty(Rml::PropertyId::Display);
+        statusEl->SetClass("error", isError);
+        statusEl->SetInnerRML(Rml::StringUtilities::EncodeRml(text));
+    }
+
+    void Editor::syncOpenSettings()
+    {
+        if (!m_settingsWindow || !m_settingsRoot || !m_settingsWindow->isVisible())
+            return;
+
+        const bool limiter = m_processor.outputLimiterEnabled();
+        const bool separate = m_processor.separateChannelOutputs();
+        const bool disableReverb = m_processor.autoDisableGlobalReverb();
+        const bool disableChorus = m_processor.autoDisableGlobalChorus();
+        const auto boot = m_processor.bootOptions();
+        const auto resampler = m_processor.resamplerMode();
+        const auto analog = m_processor.analogOutputMode();
+        const auto routing = m_processor.channelRoutingStatus();
+
+        const bool changed = !m_settingsSynced ||
+            limiter != m_lastSettingsLimiter ||
+            separate != m_lastSettingsSeparate ||
+            disableReverb != m_lastSettingsDisableReverb ||
+            disableChorus != m_lastSettingsDisableChorus ||
+            boot.factoryReset != m_lastSettingsFactoryReset ||
+            boot.fastBoot != m_lastSettingsFastBoot ||
+            resampler != m_lastSettingsResampler ||
+            analog != m_lastSettingsAnalog ||
+            routing != m_lastRoutingStatus;
+        if (!changed)
+            return;
+
+        m_settingsSynced = true;
+        m_lastSettingsLimiter = limiter;
+        m_lastSettingsSeparate = separate;
+        m_lastSettingsDisableReverb = disableReverb;
+        m_lastSettingsDisableChorus = disableChorus;
+        m_lastSettingsFactoryReset = boot.factoryReset;
+        m_lastSettingsFastBoot = boot.fastBoot;
+        m_lastSettingsResampler = resampler;
+        m_lastSettingsAnalog = analog;
+        m_lastRoutingStatus = routing;
+
+        juceRmlUi::RmlInterfaces::ScopedAccess access(m_settingsWindow->rmlComponent());
+        const auto setToggle = [this](const char* _id, const bool _checked)
+        {
+            if (auto* container = m_settingsRoot->GetElementById(_id))
+                if (auto* button = juceRmlUi::helper::findChild(container, "button"))
+                    juceRmlUi::ElemButton::setChecked(button, _checked);
+        };
+        setToggle("btOutputLimiter", limiter);
+        setToggle("btSeparateChannelOutputs", separate);
+        setToggle("btAutoDisableGlobalReverb", disableReverb);
+        setToggle("btAutoDisableGlobalChorus", disableChorus);
+        setToggle("btFactoryResetOnLoad", boot.factoryReset);
+        setToggle("btFastBoot", boot.fastBoot);
+
+        const std::array resamplers{std::pair{"btResamplerLegacy", synthLib::Resampler::Mode::Legacy},
+                                    std::pair{"btResamplerHq", synthLib::Resampler::Mode::MameHq},
+                                    std::pair{"btResamplerLofi", synthLib::Resampler::Mode::MameLofi}};
+        for (const auto& entry : resamplers)
+            setToggle(entry.first, entry.second == resampler);
+
+        if (auto* analogCombo = dynamic_cast<juceRmlUi::ElemComboBox*>(m_settingsRoot->GetElementById("analogOutputMode")))
+        {
+            const auto& modes = emu88Lib::getAnalogOutputModes();
+            for (size_t i = 0; i < modes.size(); ++i)
+            {
+                if (modes[i] == analog)
+                {
+                    analogCombo->setSelectedIndex(i, false);
+                    break;
+                }
+            }
+        }
+
+        applyChannelRoutingStatus(routing);
+        m_settingsWindow->rmlComponent().enqueueUpdate();
     }
 
     void Editor::browseCard(const Processor::CardSlot _slot)

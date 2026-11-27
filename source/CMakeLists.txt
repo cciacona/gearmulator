@@ -8,6 +8,7 @@ option(${CMAKE_PROJECT_NAME}_SYNTH_NODALRED2X "Build NodalRed2x" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_JE8086 "Build JE-8086" on)
 option(${CMAKE_PROJECT_NAME}_SYNTH_88EMU "Build 88Emu" on)
 option(${CMAKE_PROJECT_NAME}_COMPONENT_DSPBRIDGE "Build the DSPBridge server" on)
+set(${CMAKE_PROJECT_NAME}_VST3_SDK_PATH "" CACHE PATH "Optional path to an external Steinberg VST3 SDK (e.g. VST 3.8.1)")
 
 # ----------------- Add our cmake scripts to IDE
 
@@ -61,6 +62,9 @@ if(${CMAKE_PROJECT_NAME}_BUILD_JUCEPLUGIN)
 	set(JUCE_MODULES_DIR ${CMAKE_CURRENT_LIST_DIR}/3rdparty/JUCE/modules)
 
 	add_subdirectory(3rdparty/JUCE EXCLUDE_FROM_ALL)
+	if(${CMAKE_PROJECT_NAME}_VST3_SDK_PATH)
+		juce_set_vst3_sdk_path("${${CMAKE_PROJECT_NAME}_VST3_SDK_PATH}")
+	endif()
 	if(${CMAKE_PROJECT_NAME}_BUILD_JUCEPLUGIN_CLAP)
 		add_subdirectory(3rdparty/clap-juce-extensions)
 	endif()

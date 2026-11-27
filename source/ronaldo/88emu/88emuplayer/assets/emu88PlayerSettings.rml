@@ -100,20 +100,38 @@
 				<div class="hardwareSettingsPageHeader">
 					<h1>Audio</h1>
 				</div>
-				<div class="hardwareSettingsSectionLabel">Audio device</div>
-				<div class="hardwareFormGrid">
-					<div class="hardwareField"><label>Driver</label><combo id="audioDeviceType" popup="window"/></div>
-					<div class="hardwareField"><label>Output</label><combo id="audioOutputDevice" popup="window"/></div>
-					<div class="hardwareField"><label>Left output channel</label><combo id="audioLeftChannel" popup="window"/></div>
-					<div class="hardwareField"><label>Right output channel</label><combo id="audioRightChannel" popup="window"/></div>
-					<div class="hardwareField"><label>Sample rate</label><combo id="audioSampleRate" popup="window"/></div>
-					<div class="hardwareField"><label>Buffer size</label><combo id="audioBufferSize" popup="window"/></div>
+				<div id="audioDeviceSection">
+					<div class="hardwareSettingsSectionLabel">Audio device</div>
+					<div class="hardwareFormGrid">
+						<div class="hardwareField"><label>Driver</label><combo id="audioDeviceType" popup="window"/></div>
+						<div class="hardwareField"><label>Output</label><combo id="audioOutputDevice" popup="window"/></div>
+						<div class="hardwareField"><label>Left output channel</label><combo id="audioLeftChannel" popup="window"/></div>
+						<div class="hardwareField"><label>Right output channel</label><combo id="audioRightChannel" popup="window"/></div>
+						<div class="hardwareField"><label>Sample rate</label><combo id="audioSampleRate" popup="window"/></div>
+						<div class="hardwareField"><label>Buffer size</label><combo id="audioBufferSize" popup="window"/></div>
+					</div>
+					<div id="audioChannelWarning" style="display: none; margin: 8px 0; color: #e5b86d;"/>
+					<div id="audioControlPanelRow" class="hardwareInlineChoices" style="display: none;">
+						<button id="btAudioControlPanel" class="button">Driver Control Panel...</button>
+					</div>
 				</div>
-				<div id="audioChannelWarning" style="display: none; margin: 8px 0; color: #e5b86d;"/>
-				<div id="audioControlPanelRow" class="hardwareInlineChoices" style="display: none;">
-					<button id="btAudioControlPanel" class="button">Driver Control Panel...</button>
+				<div class="hardwareSettingsSectionLabel">Output</div>
+				<div class="hardwareChoiceList">
+					<div id="btOutputLimiter" class="hardwareChoice hardwareWideChoice"><button id="button" class="settings-checkbox"/><label>Apply limiter to output</label></div>
 				</div>
-				<div id="btOutputLimiter" class="hardwareChoice hardwareWideChoice"><button id="button" class="settings-checkbox"/><label>Apply limiter to output</label></div>
+				<div id="pluginRoutingSection">
+					<div class="hardwareSettingsSectionLabel">Channel routing</div>
+					<div class="hardwareChoiceList">
+						<div id="btSeparateChannelOutputs" class="hardwareChoice hardwareWideChoice"><button id="button" class="settings-checkbox"/><label>Separate outputs per MIDI channel</label></div>
+					</div>
+					<div class="hardwareMidiNote">Routes MIDI channels 1-16 to Main / Ch 1 and Channel 2-16 stereo outputs (enable extra outputs in your DAW).</div>
+					<div id="channelRoutingStatus" class="hardwareRoutingStatus" style="display: none;"/>
+				</div>
+				<div class="hardwareSettingsSectionLabel">Global effects override</div>
+				<div class="hardwareChoiceList">
+					<div id="btAutoDisableGlobalReverb" class="hardwareChoice hardwareWideChoice"><button id="button" class="settings-checkbox"/><label>Disable global Reverb (level 0)</label></div>
+					<div id="btAutoDisableGlobalChorus" class="hardwareChoice hardwareWideChoice"><button id="button" class="settings-checkbox"/><label>Disable global Chorus (level 0)</label></div>
+				</div>
 				<div class="hardwareSettingsSectionLabel">Resampler</div>
 				<div class="hardwareInlineChoices">
 					<div id="btResamplerLegacy" class="hardwareChoice"><button id="button" class="settings-checkbox"/><label>Legacy</label></div>

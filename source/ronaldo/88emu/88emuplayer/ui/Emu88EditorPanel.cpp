@@ -24,6 +24,8 @@ namespace emu88Player
 	{
 		juceRmlUi::RmlInterfaces::ScopedAccess access(*m_rml);
 		auto* document = m_rml->getDocument();
+		m_deviceGeneration = m_processor.deviceGeneration();
+		m_lastSyncedGain = m_processor.outputGain();
 		updateDeviceSkin(m_processor.deviceModel());
 		updatePowerVisuals();
 		if(auto* lcd = document->GetElementById("hardwareLcd"))
@@ -361,7 +363,9 @@ namespace emu88Player
 				const auto value = std::clamp(juceRmlUi::ElemValue::getValue(volume),
 				                              static_cast<float>(g_volumeMinimum),
 				                              static_cast<float>(g_volumeMaximum));
-				m_processor.setOutputGain(value / static_cast<float>(g_volumeUnity));
+				const auto gain = value / static_cast<float>(g_volumeUnity);
+				m_lastSyncedGain = gain;
+				m_processor.setOutputGain(gain);
 			});
 		}
 		// The SC-8850's and SC-880's VALUE encoders and the PRO-E's TEMPO / VALUE dial.
@@ -455,6 +459,7 @@ namespace emu88Player
 			return;
 		}
 		m_processor.setPower(false);
+		m_deviceGeneration = m_processor.deviceGeneration();
 		m_displayRevision = 0;
 		updateButtonVisuals();
 		updateLeds(0);

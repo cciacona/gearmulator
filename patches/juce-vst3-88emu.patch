@@ -1,0 +1,711 @@
+diff --git a/extras/Build/CMake/JUCEUtils.cmake b/extras/Build/CMake/JUCEUtils.cmake
+index 1b0e2c0..8068f3a 100644
+--- a/extras/Build/CMake/JUCEUtils.cmake
++++ b/extras/Build/CMake/JUCEUtils.cmake
+@@ -992,7 +992,14 @@ function(_juce_add_vst3_manifest_helper_target)
+     endif()
+ 
+     get_target_property(module_path juce::juce_audio_processors INTERFACE_JUCE_MODULE_PATH)
+-    set(vst3_dir "${module_path}/juce_audio_processors/format_types/VST3_SDK")
++    set(using_custom_vst3_sdk FALSE)
++
++    if(TARGET juce_vst3_sdk)
++        get_target_property(vst3_dir juce_vst3_sdk INTERFACE_INCLUDE_DIRECTORIES)
++        set(using_custom_vst3_sdk TRUE)
++    else()
++        set(vst3_dir "${module_path}/juce_audio_processors/format_types/VST3_SDK")
++    endif()
+ 
+     set(extension "cpp")
+ 
+@@ -1007,6 +1014,10 @@ function(_juce_add_vst3_manifest_helper_target)
+ 
+     target_include_directories(juce_vst3_helper PRIVATE "${vst3_dir}" "${module_path}")
+ 
++    if(using_custom_vst3_sdk)
++        target_compile_definitions(juce_vst3_helper PRIVATE JUCE_CUSTOM_VST3_SDK=1)
++    endif()
++
+     add_library(juce_interface_definitions INTERFACE)
+     _juce_add_standard_defs(juce_interface_definitions)
+     target_link_libraries(juce_vst3_helper PRIVATE juce_interface_definitions)
+diff --git a/modules/juce_audio_plugin_client/VST3/juce_VST3ManifestHelper.cpp b/modules/juce_audio_plugin_client/VST3/juce_VST3ManifestHelper.cpp
+index 04c88f1..2774eca 100644
+--- a/modules/juce_audio_plugin_client/VST3/juce_VST3ManifestHelper.cpp
++++ b/modules/juce_audio_plugin_client/VST3/juce_VST3ManifestHelper.cpp
+@@ -50,24 +50,46 @@ JUCE_BEGIN_IGNORE_WARNINGS_MSVC (6387 6031)
+  #define NOMINMAX 1
+ #endif
+ 
+-#if JUCE_MAC
+- #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module_mac.mm>
+-#elif JUCE_WINDOWS
+- #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module_win32.cpp>
+-#elif JUCE_LINUX
+- #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module_linux.cpp>
+-#endif
++#if JUCE_CUSTOM_VST3_SDK
++ #if JUCE_MAC
++  #include <public.sdk/source/vst/hosting/module_mac.mm>
++ #elif JUCE_WINDOWS
++  #include <public.sdk/source/vst/hosting/module_win32.cpp>
++ #elif JUCE_LINUX
++  #include <public.sdk/source/vst/hosting/module_linux.cpp>
++ #endif
++
++ #include <pluginterfaces/base/coreiids.cpp>
++ #include <pluginterfaces/base/funknown.cpp>
++ #include <public.sdk/samples/vst-utilities/moduleinfotool/source/main.cpp>
++ #include <public.sdk/source/common/memorystream.cpp>
++ #include <public.sdk/source/common/readfile.cpp>
++ #include <public.sdk/source/vst/hosting/module.cpp>
++ #include <public.sdk/source/vst/moduleinfo/moduleinfocreator.cpp>
++ #include <public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp>
++ #include <public.sdk/source/common/commonstringconvert.cpp>
++ #include <public.sdk/source/vst/utility/stringconvert.cpp>
++ #include <public.sdk/source/vst/vstinitiids.cpp>
++#else
++ #if JUCE_MAC
++  #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module_mac.mm>
++ #elif JUCE_WINDOWS
++  #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module_win32.cpp>
++ #elif JUCE_LINUX
++  #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module_linux.cpp>
++ #endif
+ 
+-#include <juce_audio_processors/format_types/VST3_SDK/pluginterfaces/base/coreiids.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/pluginterfaces/base/funknown.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/samples/vst-utilities/moduleinfotool/source/main.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/common/memorystream.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/common/readfile.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/moduleinfo/moduleinfocreator.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/utility/stringconvert.cpp>
+-#include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/vstinitiids.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/pluginterfaces/base/coreiids.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/pluginterfaces/base/funknown.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/samples/vst-utilities/moduleinfotool/source/main.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/common/memorystream.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/common/readfile.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/hosting/module.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/moduleinfo/moduleinfocreator.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/utility/stringconvert.cpp>
++ #include <juce_audio_processors/format_types/VST3_SDK/public.sdk/source/vst/vstinitiids.cpp>
++#endif
+ 
+ JUCE_END_IGNORE_WARNINGS_MSVC
+ JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+diff --git a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+index 68ddb8f..7c9aa3f 100644
+--- a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
++++ b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+@@ -79,6 +79,10 @@ JUCE_BEGIN_NO_SANITIZE ("vptr")
+  #endif
+ #endif
+ 
++#ifndef JUCE_VST3_EMULATE_MIDI_PROGRAM_CHANGE_WITH_UNITS
++ #define JUCE_VST3_EMULATE_MIDI_PROGRAM_CHANGE_WITH_UNITS 0
++#endif
++
+ #if JUCE_LINUX || JUCE_BSD
+  #include <juce_events/native/juce_EventLoopInternal_linux.h>
+  #include <unordered_map>
+@@ -423,10 +427,117 @@ public:
+         paramBypass               = 0x62797073  // 'byps'
+     };
+ 
++    static constexpr int numMidiChannels = 16;
++    static constexpr int numMidiCCParams = numMidiChannels * static_cast<int> (Vst::kCountCtrlNumber);
++    static constexpr int totalMidiEmulationParams = numMidiCCParams + numMidiChannels;
++    static constexpr Vst::UnitID kMidiChannelUnitIdBase = 1;
++
++    static const char* getMidiProgramName (int programIndex) noexcept
++    {
++        static constexpr const char* names[128] = {
++            "001 Acoustic Grand Piano", "002 Bright Acoustic Piano", "003 Electric Grand Piano", "004 Honky-tonk Piano",
++            "005 Electric Piano 1", "006 Electric Piano 2", "007 Harpsichord", "008 Clavi",
++            "009 Celesta", "010 Glockenspiel", "011 Music Box", "012 Vibraphone",
++            "013 Marimba", "014 Xylophone", "015 Tubular Bells", "016 Dulcimer",
++            "017 Drawbar Organ", "018 Percussive Organ", "019 Rock Organ", "020 Church Organ",
++            "021 Reed Organ", "022 Accordion", "023 Harmonica", "024 Tango Accordion",
++            "025 Acoustic Guitar (nylon)", "026 Acoustic Guitar (steel)", "027 Electric Guitar (jazz)", "028 Electric Guitar (clean)",
++            "029 Electric Guitar (muted)", "030 Overdriven Guitar", "031 Distortion Guitar", "032 Guitar harmonics",
++            "033 Acoustic Bass", "034 Electric Bass (finger)", "035 Electric Bass (pick)", "036 Fretless Bass",
++            "037 Slap Bass 1", "038 Slap Bass 2", "039 Synth Bass 1", "040 Synth Bass 2",
++            "041 Violin", "042 Viola", "043 Cello", "044 Contrabass",
++            "045 Tremolo Strings", "046 Pizzicato Strings", "047 Orchestral Harp", "048 Timpani",
++            "049 String Ensemble 1", "050 String Ensemble 2", "051 SynthStrings 1", "052 SynthStrings 2",
++            "053 Choir Aahs", "054 Voice Oohs", "055 Synth Voice", "056 Orchestra Hit",
++            "057 Trumpet", "058 Trombone", "059 Tuba", "060 Muted Trumpet",
++            "061 French Horn", "062 Brass Section", "063 SynthBrass 1", "064 SynthBrass 2",
++            "065 Soprano Sax", "066 Alto Sax", "067 Tenor Sax", "068 Baritone Sax",
++            "069 Oboe", "070 English Horn", "071 Bassoon", "072 Clarinet",
++            "073 Piccolo", "074 Flute", "075 Recorder", "076 Pan Flute",
++            "077 Blown Bottle", "078 Shakuhachi", "079 Whistle", "080 Ocarina",
++            "081 Lead 1 (square)", "082 Lead 2 (sawtooth)", "083 Lead 3 (calliope)", "084 Lead 4 (chiff)",
++            "085 Lead 5 (charang)", "086 Lead 6 (voice)", "087 Lead 7 (fifths)", "088 Lead 8 (bass + lead)",
++            "089 Pad 1 (new age)", "090 Pad 2 (warm)", "091 Pad 3 (polysynth)", "092 Pad 4 (choir)",
++            "093 Pad 5 (bowed)", "094 Pad 6 (metallic)", "095 Pad 7 (halo)", "096 Pad 8 (sweep)",
++            "097 FX 1 (rain)", "098 FX 2 (soundtrack)", "099 FX 3 (crystal)", "100 FX 4 (atmosphere)",
++            "101 FX 5 (brightness)", "102 FX 6 (goblins)", "103 FX 7 (echoes)", "104 FX 8 (sci-fi)",
++            "105 Sitar", "106 Banjo", "107 Shamisen", "108 Koto",
++            "109 Kalimba", "110 Bag pipe", "111 Fiddle", "112 Shanai",
++            "113 Tinkle Bell", "114 Agogo", "115 Steel Drums", "116 Woodblock",
++            "117 Taiko Drum", "118 Melodic Tom", "119 Synth Drum", "120 Reverse Cymbal",
++            "121 Guitar Fret Noise", "122 Breath Noise", "123 Seashore", "124 Bird Tweet",
++            "125 Telephone Ring", "126 Helicopter", "127 Applause", "128 Gunshot"
++        };
++        return names[jlimit (0, 127, programIndex)];
++    }
++
++    Vst::ParamID getMidiControllerParamOffset() const noexcept
++    {
++        return static_cast<Vst::ParamID> (isUsingManagedParameters()
++                                              ? static_cast<int> (paramMidiControllerOffset)
++                                              : vstParamIDs.size());
++    }
++
++    static constexpr Vst::UnitID getMidiChannelUnitID (int channel) noexcept
++    {
++        return kMidiChannelUnitIdBase + channel;
++    }
++
++    Vst::ParamID getMidiProgramChangeParamID (int channel) const noexcept
++    {
++        return static_cast<Vst::ParamID> (numMidiCCParams + channel) + getMidiControllerParamOffset();
++    }
++
++    Vst::ProgramListID getMidiChannelProgramListID (int channel) const noexcept
++    {
++        return static_cast<Vst::ProgramListID> (getMidiProgramChangeParamID (channel));
++    }
++
++    bool isMidiControllerParamID (Vst::ParamID paramID) const noexcept
++    {
++        const auto offset = getMidiControllerParamOffset();
++        return paramID >= offset
++            && static_cast<Steinberg::uint32> (paramID - offset) < static_cast<Steinberg::uint32> (totalMidiEmulationParams);
++    }
++
++    bool getMidiControllerForParameter (Vst::ParamID paramID, int& channel, int& ctrlNumber) const noexcept
++    {
++        const auto offset = getMidiControllerParamOffset();
++        if (paramID < offset)
++            return false;
++
++        const auto mappedIndex = static_cast<int> (paramID - offset);
++
++        if (isPositiveAndBelow (mappedIndex, numMidiCCParams))
++        {
++            channel = (mappedIndex / static_cast<int> (Vst::kCountCtrlNumber)) + 1;
++            ctrlNumber = mappedIndex % static_cast<int> (Vst::kCountCtrlNumber);
++            return true;
++        }
++
++        if (isPositiveAndBelow (mappedIndex, totalMidiEmulationParams))
++        {
++            channel = (mappedIndex - numMidiCCParams) + 1;
++            ctrlNumber = Vst::kCtrlProgramChange;
++            return true;
++        }
++
++        return false;
++    }
++
++    bool useMidiProgramUnits() const noexcept
++    {
++       #if JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS && JUCE_VST3_EMULATE_MIDI_PROGRAM_CHANGE_WITH_UNITS
++        return audioProcessor != nullptr && audioProcessor->getNumPrograms() <= 1;
++       #else
++        return false;
++       #endif
++    }
++
+     //==============================================================================
+     Steinberg::int32 PLUGIN_API getUnitCount() override
+     {
+-        return parameterGroups.size() + 1;
++        return parameterGroups.size() + 1 + (useMidiProgramUnits() ? numMidiChannels : 0);
+     }
+ 
+     tresult PLUGIN_API getUnitInfo (Steinberg::int32 unitIndex, Vst::UnitInfo& info) override
+@@ -435,7 +546,7 @@ public:
+         {
+             info.id             = Vst::kRootUnitId;
+             info.parentUnitId   = Vst::kNoParentUnitId;
+-            info.programListId  = getProgramListCount() > 0
++            info.programListId  = (! useMidiProgramUnits() && getProgramListCount() > 0)
+                                 ? static_cast<Vst::ProgramListID> (programParamID)
+                                 : Vst::kNoProgramListId;
+ 
+@@ -444,22 +555,45 @@ public:
+             return kResultTrue;
+         }
+ 
+-        if (auto* group = parameterGroups[unitIndex - 1])
++        if (isPositiveAndBelow (unitIndex - 1, parameterGroups.size()))
+         {
+-            info.id             = JuceAudioProcessor::getUnitID (group);
+-            info.parentUnitId   = JuceAudioProcessor::getUnitID (group->getParent());
+-            info.programListId  = Vst::kNoProgramListId;
++            if (auto* group = parameterGroups[unitIndex - 1])
++            {
++                info.id             = JuceAudioProcessor::getUnitID (group);
++                info.parentUnitId   = JuceAudioProcessor::getUnitID (group->getParent());
++                info.programListId  = Vst::kNoProgramListId;
+ 
+-            toString128 (info.name, group->getName());
++                toString128 (info.name, group->getName());
+ 
+-            return kResultTrue;
++                return kResultTrue;
++            }
+         }
+ 
++        if (useMidiProgramUnits())
++        {
++            const int ch = static_cast<int> (unitIndex) - 1 - parameterGroups.size();
++
++            if (isPositiveAndBelow (ch, numMidiChannels))
++            {
++                info.id             = getMidiChannelUnitID (ch);
++                info.parentUnitId   = Vst::kRootUnitId;
++                info.programListId  = getMidiChannelProgramListID (ch);
++
++                toString128 (info.name, "MIDI Channel " + String (ch + 1));
++
++                return kResultTrue;
++            }
++        }
++
++        zerostruct (info);
+         return kResultFalse;
+     }
+ 
+     Steinberg::int32 PLUGIN_API getProgramListCount() override
+     {
++        if (useMidiProgramUnits())
++            return numMidiChannels;
++
+         if (audioProcessor->getNumPrograms() > 0)
+             return 1;
+ 
+@@ -468,6 +602,22 @@ public:
+ 
+     tresult PLUGIN_API getProgramListInfo (Steinberg::int32 listIndex, Vst::ProgramListInfo& info) override
+     {
++        if (useMidiProgramUnits())
++        {
++            if (isPositiveAndBelow (static_cast<int> (listIndex), numMidiChannels))
++            {
++                info.id = getMidiChannelProgramListID (static_cast<int> (listIndex));
++                info.programCount = 128;
++
++                toString128 (info.name, "MIDI Channel " + String (listIndex + 1) + " Programs");
++
++                return kResultTrue;
++            }
++
++            zerostruct (info);
++            return kResultFalse;
++        }
++
+         if (listIndex == 0)
+         {
+             info.id = static_cast<Vst::ProgramListID> (programParamID);
+@@ -485,6 +635,21 @@ public:
+ 
+     tresult PLUGIN_API getProgramName (Vst::ProgramListID listId, Steinberg::int32 programIndex, Vst::String128 name) override
+     {
++        if (useMidiProgramUnits())
++        {
++            const auto firstListId = getMidiChannelProgramListID (0);
++
++            if (listId >= firstListId && listId < firstListId + numMidiChannels
++                && isPositiveAndBelow (static_cast<int> (programIndex), 128))
++            {
++                toString128 (name, getMidiProgramName (static_cast<int> (programIndex)));
++                return kResultTrue;
++            }
++
++            toString128 (name, juce::String());
++            return kResultFalse;
++        }
++
+         if (listId == static_cast<Vst::ProgramListID> (programParamID)
+             && isPositiveAndBelow ((int) programIndex, audioProcessor->getNumPrograms()))
+         {
+@@ -504,8 +669,26 @@ public:
+     tresult PLUGIN_API setUnitProgramData (Steinberg::int32, Steinberg::int32, IBStream*) override                              { return kNotImplemented; }
+     Vst::UnitID PLUGIN_API getSelectedUnit() override                                                                           { return Vst::kRootUnitId; }
+ 
+-    tresult PLUGIN_API getUnitByBus (Vst::MediaType, Vst::BusDirection, Steinberg::int32, Steinberg::int32, Vst::UnitID& unitId) override
++    tresult PLUGIN_API getUnitByBus (Vst::MediaType type, Vst::BusDirection dir, Steinberg::int32 busIndex, Steinberg::int32 channel, Vst::UnitID& unitId) override
+     {
++        if (useMidiProgramUnits())
++        {
++            if (type == Vst::kEvent && dir == Vst::kInput && busIndex == 0
++                && isPositiveAndBelow (static_cast<int> (channel), numMidiChannels))
++            {
++                unitId = getMidiChannelUnitID (static_cast<int> (channel));
++                return kResultTrue;
++            }
++
++            if (type == Vst::kAudio && dir == Vst::kOutput && busIndex == 0)
++            {
++                unitId = Vst::kRootUnitId;
++                return kResultTrue;
++            }
++
++            return kResultFalse;
++        }
++
+         unitId = Vst::kRootUnitId;
+         return kResultOk;
+     }
+@@ -987,6 +1170,72 @@ public:
+         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProgramChangeParameter)
+     };
+ 
++    struct MidiProgramChangeParameter final : public Vst::Parameter
++    {
++        MidiProgramChangeParameter (Vst::ParamID vstParamID, Vst::UnitID vstUnitID)
++        {
++            info.id = vstParamID;
++            toString128 (info.title, "Program");
++            toString128 (info.shortTitle, "Prog");
++            toString128 (info.units, "");
++            info.stepCount = 127;
++            info.defaultNormalizedValue = 0.0;
++            info.unitId = vstUnitID;
++            info.flags = Vst::ParameterInfo::kCanAutomate | Vst::ParameterInfo::kIsList | Vst::ParameterInfo::kIsProgramChange;
++            valueNormalized = 0.0;
++        }
++
++        void toString (Vst::ParamValue value, Vst::String128 result) const override
++        {
++            toString128 (result, JuceAudioProcessor::getMidiProgramName (jlimit (0, 127, (int) (value * 128.0))));
++        }
++
++        bool fromString (const Vst::TChar* text, Vst::ParamValue& outValueNormalized) const override
++        {
++            const auto paramValueString = ProgramChangeParameter::getStringFromVstTChars (text).trim();
++
++            for (int i = 0; i < 128; ++i)
++            {
++                if (paramValueString.equalsIgnoreCase (JuceAudioProcessor::getMidiProgramName (i)))
++                {
++                    outValueNormalized = static_cast<Vst::ParamValue> (i) / 127.0;
++                    return true;
++                }
++            }
++
++            if (paramValueString.isNotEmpty() && paramValueString.containsOnly ("0123456789"))
++            {
++                const int parsed = paramValueString.getIntValue();
++
++                if (parsed == 0)
++                {
++                    outValueNormalized = 0.0;
++                    return true;
++                }
++
++                if (parsed >= 1 && parsed <= 128)
++                {
++                    outValueNormalized = static_cast<Vst::ParamValue> (parsed - 1) / 127.0;
++                    return true;
++                }
++            }
++
++            return false;
++        }
++
++        Vst::ParamValue toPlain (Vst::ParamValue v) const override
++        {
++            return jlimit (0, 127, static_cast<int> (v * 128.0));
++        }
++
++        Vst::ParamValue toNormalized (Vst::ParamValue v) const override
++        {
++            return jlimit (0.0, 1.0, v / 127.0);
++        }
++
++        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiProgramChangeParameter)
++    };
++
+     //==============================================================================
+     tresult PLUGIN_API setChannelContextInfos (Vst::IAttributeList* list) override
+     {
+@@ -1109,11 +1358,18 @@ public:
+                                                     [[maybe_unused]] Vst::ParamID& resultID) override
+     {
+        #if JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS
++        if (busIndex != 0 || ! isPositiveAndBelow (static_cast<int> (channel), static_cast<int> (numMIDIChannels)))
++            return kResultFalse;
++
+         if (midiControllerNumber == Vst::kCtrlProgramChange)
+         {
+             resultID = static_cast<Vst::ParamID> (numMidiCCParams + channel) + parameterToMidiControllerOffset;
+             return kResultTrue;
+         }
++
++        if (! isPositiveAndBelow (static_cast<int> (midiControllerNumber), static_cast<int> (Vst::kCountCtrlNumber)))
++            return kResultFalse;
++
+         resultID = midiControllerToParameter[channel][midiControllerNumber];
+         return kResultTrue; // Returning false makes some hosts stop asking for further MIDI Controller Assignments
+        #else
+@@ -1452,10 +1708,10 @@ private:
+     ComponentRestarter componentRestarter { *this };
+ 
+     enum { numMIDIChannels = 16 };
+-    Vst::ParamID parameterToMidiControllerOffset;
++    Vst::ParamID parameterToMidiControllerOffset = static_cast<Vst::ParamID> (JuceAudioProcessor::paramMidiControllerOffset);
+     enum { numMidiCCParams = (int) numMIDIChannels * (int) Vst::kCountCtrlNumber };
+-    MidiController parameterToMidiController[(int) numMidiCCParams + (int) numMIDIChannels];
+-    Vst::ParamID midiControllerToParameter[numMIDIChannels][Vst::kCountCtrlNumber];
++    MidiController parameterToMidiController[(int) numMidiCCParams + (int) numMIDIChannels]{};
++    Vst::ParamID midiControllerToParameter[numMIDIChannels][Vst::kCountCtrlNumber]{};
+ 
+     void restartComponentOnMessageThread (int32 flags) override
+     {
+@@ -1607,8 +1863,7 @@ private:
+             }
+ 
+            #if JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS
+-            parameterToMidiControllerOffset = static_cast<Vst::ParamID> (audioProcessor->isUsingManagedParameters() ? JuceAudioProcessor::paramMidiControllerOffset
+-                                                                                                                    : parameters.getParameterCount());
++            parameterToMidiControllerOffset = audioProcessor->getMidiControllerParamOffset();
+ 
+             initialiseMidiControllerMappings();
+            #endif
+@@ -1619,8 +1874,12 @@ private:
+ 
+     void initialiseMidiControllerMappings()
+     {
++        const bool useUnits = audioProcessor != nullptr && audioProcessor->useMidiProgramUnits();
++
+         for (int c = 0, p = 0; c < numMIDIChannels; ++c)
+         {
++            const auto unitID = useUnits ? JuceAudioProcessor::getMidiChannelUnitID (c) : Vst::kRootUnitId;
++
+             for (int i = 0; i < Vst::kCountCtrlNumber; ++i, ++p)
+             {
+                 midiControllerToParameter[c][i] = static_cast<Vst::ParamID> (p) + parameterToMidiControllerOffset;
+@@ -1629,7 +1888,7 @@ private:
+ 
+                 parameters.addParameter (new Vst::Parameter (toString ("MIDI CC " + String (c) + "|" + String (i)),
+                                          static_cast<Vst::ParamID> (p) + parameterToMidiControllerOffset, nullptr, 0, 0,
+-                                         0, Vst::kRootUnitId));
++                                         0, unitID));
+             }
+         }
+ 
+@@ -1637,12 +1896,16 @@ private:
+         for (int c = 0; c < numMIDIChannels; ++c)
+         {
+             const auto p = numMidiCCParams + c;
++            const auto paramID = static_cast<Vst::ParamID> (p) + parameterToMidiControllerOffset;
+             parameterToMidiController[p].channel = c;
+             parameterToMidiController[p].ctrlNumber = Vst::kCtrlProgramChange;
+ 
+-            parameters.addParameter (new Vst::Parameter (toString ("MIDI PC " + String (c)),
+-                                     static_cast<Vst::ParamID> (p) + parameterToMidiControllerOffset, nullptr, 0, 0,
+-                                     0, Vst::kRootUnitId));
++            if (useUnits)
++                parameters.addParameter (new MidiProgramChangeParameter (paramID, JuceAudioProcessor::getMidiChannelUnitID (c)));
++            else
++                parameters.addParameter (new Vst::Parameter (toString ("MIDI PC " + String (c)),
++                                         paramID, nullptr, 0, 0,
++                                         0, Vst::kRootUnitId));
+         }
+     }
+ 
+@@ -3586,7 +3849,7 @@ public:
+                 const auto numPoints  = paramQueue->getPointCount();
+ 
+                #if JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS
+-                if (juceVST3EditController != nullptr && juceVST3EditController->isMidiControllerParamID (vstParamID))
++                if (comPluginInstance != nullptr && comPluginInstance->isMidiControllerParamID (vstParamID))
+                 {
+                     for (Steinberg::int32 point = 0; point < numPoints; ++point)
+                     {
+@@ -3610,24 +3873,83 @@ public:
+         // If the parameter is mapped to a MIDI CC message then insert it into the midiBuffer.
+         int channel, ctrlNumber;
+ 
+-        if (juceVST3EditController->getMidiControllerForParameter (id, channel, ctrlNumber))
++        if (comPluginInstance != nullptr && comPluginInstance->getMidiControllerForParameter (id, channel, ctrlNumber))
+         {
++            const auto sampleOffset = jmax (0, static_cast<int> (offsetSamples));
++
+             if (ctrlNumber == Vst::kAfterTouch)
+                 midiBuffer.addEvent (MidiMessage::channelPressureChange (channel,
+-                                                                         jlimit (0, 127, (int) (value * 128.0))), offsetSamples);
++                                                                         jlimit (0, 127, (int) (value * 128.0))), sampleOffset);
+             else if (ctrlNumber == Vst::kPitchBend)
+                 midiBuffer.addEvent (MidiMessage::pitchWheel (channel,
+-                                                              jlimit (0, 0x3fff, (int) (value * 0x4000))), offsetSamples);
++                                                              jlimit (0, 0x3fff, (int) (value * 0x4000))), sampleOffset);
+             else if (ctrlNumber == Vst::kCtrlProgramChange)
+                 midiBuffer.addEvent (MidiMessage::programChange (channel,
+-                                                                  jlimit (0, 127, (int) (value * 128.0))), offsetSamples);
++                                                                  jlimit (0, 127, (int) (value * 128.0))), sampleOffset);
+             else
+                 midiBuffer.addEvent (MidiMessage::controllerEvent (channel,
+                                                                    jlimit (0, 127, ctrlNumber),
+-                                                                   jlimit (0, 127, (int) (value * 128.0))), offsetSamples);
++                                                                   jlimit (0, 127, (int) (value * 128.0))), sampleOffset);
+         }
+     }
+ 
++    static int getMidiEventPriority (const MidiMessage& msg) noexcept
++    {
++        if (msg.isSysEx())
++            return 0;
++
++        if (msg.isController())
++        {
++            const int cc = msg.getControllerNumber();
++
++            if (cc == 121) return 1;
++            if (cc == 0)   return 2;
++            if (cc == 32)  return 3;
++            if (cc >= 98 && cc <= 101) return 5;
++            return 6;
++        }
++
++        if (msg.isProgramChange())
++            return 4;
++
++        if (msg.isNoteOff())
++            return 7;
++
++        if (msg.isNoteOn() || msg.isAftertouch())
++            return 8;
++
++        return 6;
++    }
++
++    void sortMidiBufferByTimestampAndPriority()
++    {
++        if (midiBuffer.getNumEvents() <= 1)
++            return;
++
++        midiSortBuffer.clear();
++
++        for (const auto metadata : midiBuffer)
++        {
++            auto msg = metadata.getMessage();
++            const int priority = getMidiEventPriority (msg);
++            midiSortBuffer.push_back ({ metadata.samplePosition, priority, std::move (msg) });
++        }
++
++        std::stable_sort (midiSortBuffer.begin(), midiSortBuffer.end(),
++                          [] (const SortedMidiEvent& a, const SortedMidiEvent& b)
++                          {
++                              if (a.samplePosition != b.samplePosition)
++                                  return a.samplePosition < b.samplePosition;
++
++                              return a.priority < b.priority;
++                          });
++
++        midiBuffer.clear();
++
++        for (const auto& entry : midiSortBuffer)
++            midiBuffer.addEvent (entry.message, entry.samplePosition);
++    }
++
+     tresult PLUGIN_API process (Vst::ProcessData& data) override
+     {
+         const FLStudioDIYSpecificationEnforcementLock lock (flStudioDIYSpecificationEnforcementMutex);
+@@ -3663,6 +3985,8 @@ public:
+             MidiEventList::toMidiBuffer (midiBuffer, *data.inputEvents);
+        #endif
+ 
++        sortMidiBufferByTimestampAndPriority();
++
+         if (detail::PluginUtilities::getHostType().isWavelab())
+         {
+             const int numInputChans  = (data.inputs  != nullptr && data.inputs[0].channelBuffers32 != nullptr)  ? (int) data.inputs[0].numChannels  : 0;
+@@ -3680,6 +4004,29 @@ public:
+             else if (processSetup.symbolicSampleSize == Vst::kSample64) processAudio<double> (data);
+             else jassertfalse;
+         }
++        else if (! midiBuffer.isEmpty())
++        {
++            const ScopedLock sl (pluginInstance->getCallbackLock());
++
++            if (! pluginInstance->isSuspended())
++            {
++                const int numChannels = jmax (pluginInstance->getTotalNumInputChannels(),
++                                              pluginInstance->getTotalNumOutputChannels());
++
++                if (processSetup.symbolicSampleSize == Vst::kSample64 && pluginInstance->isUsingDoublePrecision())
++                {
++                    double* nullPtrs[64]{};
++                    AudioBuffer<double> emptyBuffer (nullPtrs, jmin (numChannels, 64), 0);
++                    pluginInstance->processBlock (emptyBuffer, midiBuffer);
++                }
++                else
++                {
++                    float* nullPtrs[64]{};
++                    AudioBuffer<float> emptyBuffer (nullPtrs, jmin (numChannels, 64), 0);
++                    pluginInstance->processBlock (emptyBuffer, midiBuffer);
++                }
++            }
++        }
+ 
+         if (auto* changes = data.outputParameterChanges)
+         {
+@@ -3848,6 +4195,7 @@ private:
+ 
+         midiBuffer.ensureSize (2048);
+         midiBuffer.clear();
++        midiSortBuffer.reserve (256);
+ 
+         bufferMapper.updateFromProcessor (p);
+         bufferMapper.prepare (bufferSize);
+@@ -3926,7 +4274,15 @@ private:
+     Vst::ProcessContext processContext;
+     Vst::ProcessSetup processSetup;
+ 
++    struct SortedMidiEvent
++    {
++        int samplePosition = 0;
++        int priority = 0;
++        MidiMessage message;
++    };
++
+     MidiBuffer midiBuffer;
++    std::vector<SortedMidiEvent> midiSortBuffer;
+     ClientBufferMapper bufferMapper;
+ 
+     bool active = false;
+diff --git a/modules/juce_audio_processors/format_types/juce_VST3Headers.h b/modules/juce_audio_processors/format_types/juce_VST3Headers.h
+index eb715c6..cf10d36 100644
+--- a/modules/juce_audio_processors/format_types/juce_VST3Headers.h
++++ b/modules/juce_audio_processors/format_types/juce_VST3Headers.h
+@@ -87,6 +87,10 @@ JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-W#warnings",
+     directory (or whatever you've named it on your machine). The Projucer has
+     a special box for setting this path.
+ */
++#if JUCE_WINDOWS
++ #include <string.h>
++#endif
++
+ #if JUCE_VST3HEADERS_INCLUDE_HEADERS_ONLY
+  #include <base/source/fstring.h>
+  #include <pluginterfaces/base/conststringtable.h>
+@@ -166,6 +170,9 @@ JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-W#warnings",
+  #include <public.sdk/source/common/pluginview.cpp>
+  #include <public.sdk/source/vst/hosting/hostclasses.cpp>
+  #include <public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp>
++#if VST_VERSION >= 0x03070c
++ #include <public.sdk/source/common/commonstringconvert.cpp>
++#endif
+  #include <public.sdk/source/vst/utility/stringconvert.cpp>
+  #include <public.sdk/source/vst/utility/uid.h>
+  #include <public.sdk/source/vst/vstbus.cpp>

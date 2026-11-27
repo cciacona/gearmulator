@@ -134,6 +134,8 @@ namespace emu88Player
 		static KeyboardShortcutGroups buildProEKeyboardGroups();
 		void initialiseSettings(const char* _pageId, const char* _buttonId);
 		void selectSettingsPage(const char* _pageId, const char* _buttonId);
+		void syncOpenSettings();
+		void applyChannelRoutingStatus(const Processor::ChannelRoutingStatus& _status);
 		void populateSkinSettings();
 		void showStartupNotices();
 		void showRomNotices();
@@ -205,9 +207,21 @@ namespace emu88Player
 		uint64_t m_mv30SentButtons = 0;
 		bool m_mv30SentFootswitch = false;
 		uint32_t m_sentButtons = 0;
+		uint32_t m_deviceGeneration = 0;
+		float m_lastSyncedGain = -1.0f;
 		uint64_t m_displayRevision = 0;
 		uint64_t m_playlistRevision = ~uint64_t{0};
 		uint64_t m_playerStatusRevision = ~uint64_t{0};
+		bool m_settingsSynced = false;
+		bool m_lastSettingsLimiter = false;
+		bool m_lastSettingsSeparate = false;
+		bool m_lastSettingsDisableReverb = false;
+		bool m_lastSettingsDisableChorus = false;
+		bool m_lastSettingsFactoryReset = false;
+		bool m_lastSettingsFastBoot = false;
+		synthLib::Resampler::Mode m_lastSettingsResampler = synthLib::Resampler::Mode::MameHq;
+		emu88Lib::AnalogOutputMode m_lastSettingsAnalog = emu88Lib::AnalogOutputMode::Off;
+		Processor::ChannelRoutingStatus m_lastRoutingStatus;
 		juce::ComponentBoundsConstrainer m_sizeConstrainer;
 		bool m_settingGuiScale = false;
 
