@@ -1,0 +1,96 @@
+name: Build 88emuPlayer Win64 VST3
+
+on:
+  push:
+    branches: [vst3-88emuplayer]
+    paths-ignore:
+      - README.md
+      - CHANGELOG.md
+  pull_request:
+    branches: [vst3-88emuplayer]
+    paths-ignore:
+      - README.md
+      - CHANGELOG.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-88emu-vst3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-win64-vst3:
+    name: Win64 VST 3.8.1 (88emuPlayer)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Clone Steinberg VST 3.8.1 SDK
+        shell: pwsh
+        run: |
+          $sdkDir = Join-Path $env:RUNNER_TEMP 'vst3sdk'
+          git clone --depth 1 --branch v3.8.1_build_84 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git $sdkDir
+          "VST3_SDK_PATH=$sdkDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Apply JUCE VST 3.8.1 patch
+        shell: pwsh
+        run: |
+          git -C source/3rdparty/JUCE apply --ignore-whitespace ../../../patches/juce-vst3-88emu.patch
+
+      - name: Register MSVC problem matcher
+        shell: bash
+        run: echo "::add-matcher::.github/problem-matchers/msvc.json"
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -B build -A x64 `
+            "-Dgearmulator_VST3_SDK_PATH=$env:VST3_SDK_PATH" `
+            -Dgearmulator_BUILD_JUCEPLUGIN=ON `
+            -Dgearmulator_BUILD_JUCEPLUGIN_VST3=ON `
+            -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF `
+            -Dgearmulator_BUILD_JUCEPLUGIN_CLAP=OFF `
+            -Dgearmulator_BUILD_JUCEPLUGIN_LV2=OFF `
+            -Dgearmulator_BUILD_JUCEPLUGIN_Standalone=OFF `
+            -Dgearmulator_BUILD_FX_PLUGIN=OFF `
+            -Dgearmulator_SYNTH_OSIRUS=OFF `
+            -Dgearmulator_SYNTH_OSTIRUS=OFF `
+            -Dgearmulator_SYNTH_VAVRA=OFF `
+            -Dgearmulator_SYNTH_XENIA=OFF `
+            -Dgearmulator_SYNTH_NODALRED2X=OFF `
+            -Dgearmulator_SYNTH_JE8086=OFF `
+            -Dgearmulator_SYNTH_88EMU=ON `
+            -DBUILD_TESTING=OFF
+
+      - name: Build 88emuplayer_VST3
+        shell: pwsh
+        run: |
+          cmake --build build --target 88emuplayer_VST3 --config Release --parallel
+
+      - name: Stage and verify VST 3.8.1 bundle
+        shell: pwsh
+        run: |
+          cmake --install build --config Release --component 88emuPlayer-VST3 --prefix dist
+          $bin = 'dist/88emuPlayer.vst3/Contents/x86_64-win/88emuPlayer.vst3'
+          $manifest = 'dist/88emuPlayer.vst3/Contents/Resources/moduleinfo.json'
+          if (-not (Test-Path $bin)) { throw "Missing VST3 binary: $bin" }
+          if (-not (Test-Path $manifest)) { throw "Missing moduleinfo.json: $manifest" }
+          $manifestText = Get-Content $manifest -Raw
+          if ($manifestText -notmatch '"SDKVersion"\s*:\s*"VST 3\.8\.1"') {
+            throw "Expected SDKVersion 'VST 3.8.1' in $manifest"
+          }
+          Write-Host "Built $bin ($((Get-Item $bin).Length) bytes) with SDKVersion VST 3.8.1"
+
+      - name: Upload Win64 VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 88emuPlayer-win64-vst3
+          path: dist
+          if-no-files-found: error
+          retention-days: 30
