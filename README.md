@@ -1,3 +1,21 @@
+> **88emuPlayer VST 3.8.1 fork**
+>
+> This fork of [dsp56300/gearmulator](https://github.com/dsp56300/gearmulator) adds a Win64 VST 3.8.1 build target (`88emuplayer_VST3`), per-channel MIDI Program Change and 16-channel separate stereo output routing, and global Reverb and Chorus level-0 toggles for `88emuPlayer`.
+>
+> Download precompiled Win64 VST3 builds from [Releases](https://github.com/cciacona/gearmulator/releases) or read [CHANGELOG.md](CHANGELOG.md) for the full list of changes. Fork commits live on `vst3-88emuplayer`, while `main` tracks upstream.
+>
+> To build `88emuplayer_VST3` from source against a local Steinberg VST 3 SDK:
+>
+> ```bash
+> git clone --recurse-submodules https://github.com/cciacona/gearmulator.git
+> cd gearmulator
+> git -C source/3rdparty/JUCE apply ../../../patches/juce-vst3-88emu.patch
+> cmake -B build -Dgearmulator_VST3_SDK_PATH=/path/to/vst3sdk -Dgearmulator_SYNTH_88EMU=ON
+> cmake --build build --target 88emuplayer_VST3 --config Release
+> ```
+
+---
+
 # Gearmulator
 
 [![CMake][s0]][l0] [![Nightly][s1]][l1] ![GPLv3][s2] [![Discord][s3]][l3]
